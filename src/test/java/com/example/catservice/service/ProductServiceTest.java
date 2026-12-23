@@ -8,6 +8,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import com.example.catservice.dto.CreateProductRequest;
+import com.example.catservice.model.Category;
+import java.util.Optional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -55,5 +60,42 @@ class ProductServiceTest {
 
         assertTrue(result.isEmpty());
         verify(repository).findByMinPrice(price);
+    }
+
+    @Test
+    void createsProductWithExistingCategory() {
+        Category category = new Category(2L, "Accessories");
+        CreateProductRequest request = new CreateProductRequest(
+                "Keyboard", new BigDecimal("79.99"), 2L);
+
+        when(categoryRepository.findById(2L))
+                .thenReturn(Optional.of(category));
+        when(repository.save(any(Product.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Product result = productService.createProduct(request);
+
+        assertEquals("Keyboard", result.getName());
+        assertEquals(new BigDecimal("79.99"), result.getPrice());
+        assertSame(category, result.getCategory());
+        verify(categoryRepository).findById(2L);
+        verify(repository).save(result);
+    }
+
+    @Test
+    void rejectsUnknownCategory() {
+        CreateProductRequest request = new CreateProductRequest(
+                "Keyboard", new BigDecimal("79.99"), 999999L);
+
+        when(categoryRepository.findById(999999L))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> productService.createProduct(request));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verify(categoryRepository).findById(999999L);
+        verify(repository, never()).save(any(Product.class));
     }
 }
